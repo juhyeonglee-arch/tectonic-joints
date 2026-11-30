@@ -155,6 +155,13 @@ def a_section_left(j):
     return float(per_x.min() / full)
 
 
+def b_root_cm2(j):
+    """A 앞면(y = wA) 바로 안쪽에서 B가 차지하는 단면(cm²): 수직 전단을 넘기는 '목'."""
+    g = j.grid
+    ya = int((g == A).any(axis=(0, 2)).nonzero()[0].max())   # A 앞면 바로 안쪽 칸
+    return float((g[:, ya, :] == B).sum()) * j.cell_mm ** 2 / 100.0
+
+
 def contact_faces(j):
     g = j.grid
     n = 0
@@ -176,7 +183,11 @@ def evaluate(j, min_mm=25.0, min_grain_mm=40.0):
     tA, sA = check.thin_and_grain(g, A, j.axis_a, mc, mg, zc)
     tB, sB = check.thin_and_grain(g, B, j.axis_b, mc, mg, zc)
     left = a_section_left(j)
+    bend = check.bending_left(g == A, 0, c)          # A 휨 단면계수 남은 비율
     contact = contact_faces(j) * c * c / 100.0        # cm²
+    bear = check.bearing_cm2(g, B, A, c)               # B가 A 위에 얹힌 면적
+    root = b_root_cm2(j)                               # A 앞면에서 B가 들어가는 뿌리 단면
+    r_bear, r_root = check.strength_ratios(bear, root)
 
     if len(names) == 1:
         lock = 50 + (6 if names[0] == "위로" else 0)
@@ -196,15 +207,23 @@ def evaluate(j, min_mm=25.0, min_grain_mm=40.0):
     whole = 10 if comps == (1, 1) else -30
     thin = 15 * (1 - min(1, (tA + tB) * 4))
     grain = 15 * (1 - min(1, (sA + sB) * 4))
-    sect = 10 * min(1.0, left / 0.6)            # A 단면이 60% 이상 남아야 만점
+    # A 단면: 면적(축력)과 휨 단면계수 중 나쁜 쪽. 면적 60%·단면계수 50% 이상이면 만점
+    sect = 10 * min(1.0, left / 0.6, bend / 0.5)
+    # 가정 하중(check.LOAD_N)에 대한 받침·장부 뿌리 전단 여유
+    load = 6 * min(1.0, r_bear) + 8 * min(1.0, r_root)
     # 주먹장 벌어짐(목→머리, 한쪽 mm)이 너무 작으면 나무가 조금만 줄어도 풀린다
     flare = max([(p["head"] - p["neck"]) * j.meta["spec"].wB / 2
                  for lo, hi, k, p in j.meta["bands"] if k == "dove"] or [0.0])
     weak_flare = 0.0
     if names and "B축 바깥으로" not in names and flare < 10:
         weak_flare = (10 - flare) * 1.5
-    score = lock + whole + thin + grain + sect - 8 * thin_band - weak_flare
+    s_lock = lock + whole
+    s_str = thin + grain + sect + load - 8 * thin_band - weak_flare
+    score = s_lock + s_str
     return {"escape": names, "escape_vec": esc, "lock": verdict, "score": round(score, 1),
+            "score_lock": round(s_lock, 1), "score_strength": round(s_str, 1),
+            "A_bend_left": bend, "bearing_cm2": bear, "root_cm2": root,
+            "bearing_ratio": r_bear, "root_ratio": r_root,
             "thin": (tA, tB), "short_grain": (sA, sB), "A_left": left,
             "contact_cm2": contact, "components": comps, "flare_mm": flare}
 

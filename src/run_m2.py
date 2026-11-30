@@ -102,7 +102,7 @@ def sheet(case, spec, picks, trad, path):
         layer_plans(ax2, j)
         lin, near = G.lineage(gen)
         ax.set_title(f"{title}   점수 {r['score']:.0f}", fontsize=14, color="#111", loc="left", pad=22)
-        ax.text(0.0, 1.03, f"{r['lock']}  ·  A 단면 {r['A_left'] * 100:.0f}% 남음  ·  주먹장 벌어짐 {r['flare_mm']:.0f}mm",
+        ax.text(0.0, 1.03, f"{r['lock']}  ·  잠김 {r['score_lock']:.0f} + 강도 {r['score_strength']:.0f}  ·  A 단면 {r['A_left'] * 100:.0f}% (휨 {r['A_bend_left'] * 100:.0f}%) 남음  ·  주먹장 벌어짐 {r['flare_mm']:.0f}mm",
                 transform=ax.transAxes, ha="left", fontsize=10, color="#1f4fb4")
         ax.text(0.0, -0.02, "\n".join(textwrap.wrap(lin, 70)), transform=ax.transAxes,
                 ha="left", va="top", fontsize=9.5, color="#444")
@@ -140,7 +140,9 @@ for case, spec in CASES:
         lin, near = G.lineage(gen)
         summary.append({"조건": case, "단면·각도": spec.label(), "후보": i + 1, "점수": r["score"],
                         "판정": r["lock"], "빠지는방향": r["escape"], "계보": lin,
-                        "A단면_남은비율": round(r["A_left"], 2), "주먹장벌어짐_mm": round(r["flare_mm"], 1), "접촉면적_cm2": round(r["contact_cm2"]),
+                        "점수_잠김": r["score_lock"], "점수_강도": r["score_strength"],
+                        "A단면_남은비율": round(r["A_left"], 2), "A휨단면계수_남은비율": round(r["A_bend_left"], 2),
+                        "받침_여유": round(r["bearing_ratio"], 2), "B뿌리_전단여유": round(r["root_ratio"], 2), "주먹장벌어짐_mm": round(r["flare_mm"], 1), "접촉면적_cm2": round(r["contact_cm2"]),
                         "유전자": gen})
 with open(os.path.join(OUT, "후보목록.json"), "w", encoding="utf-8") as f:
     json.dump(summary, f, ensure_ascii=False, indent=1)
