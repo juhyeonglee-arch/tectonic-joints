@@ -23,8 +23,8 @@ import os
 from . import geom
 
 _FONT = os.path.join(os.path.dirname(__file__), "fonts", "PretendardVariable.ttf")
-MEMBER_CODE = {1: "L", 2: "X", 3: "Y", 4: "K", 5: "B"}
-MEMBER_KO = {1: "다리", 2: "장선 X", 3: "장선 Y", 4: "열쇠", 5: "빗장"}
+MEMBER_CODE = {1: "L", 2: "X", 3: "Y", 4: "K", 5: "B", 6: "W"}
+MEMBER_KO = {1: "다리", 2: "장선 X", 3: "장선 Y", 4: "열쇠", 5: "빗장", 6: "장선 Y 뒤판"}
 
 
 def node_members(node):

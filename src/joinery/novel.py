@@ -18,8 +18,8 @@ from shapely.ops import unary_union
 from . import check, geom
 from . import pathlock as PL
 
-NAMES = {1: "다리", 2: "장선 X", 3: "장선 Y", 4: "열쇠", 5: "빗장"}
-CODE = {1: "L", 2: "X", 3: "Y", 4: "K", 5: "B"}
+NAMES = {1: "다리", 2: "장선 X", 3: "장선 Y", 4: "열쇠", 5: "빗장", 6: "장선 Y 뒤판"}
+CODE = {1: "L", 2: "X", 3: "Y", 4: "K", 5: "B", 6: "W"}
 
 
 class Spec:
@@ -369,10 +369,11 @@ def evaluate(node):
         thin += t
         short += sg
     nL = int(round(sp.leg / c))
-    ox = int(round(-node.get("origin", (0.0, 0.0))[0] / c))
-    leg_area, leg_bend = leg_strength(g, sp, c, ox)
+    ox, oy = (int(round(-v / c)) for v in node.get("origin", (0.0, 0.0)))
+    gl = g[ox:, oy:]                                  # 다리 모서리를 원점에 두고 잘라 본다
+    leg_area, leg_bend = leg_strength(gl, sp, c, 0)
     bx = beam_strength(g[ox:], 2, 0, nL, c)
-    by = beam_strength(g[ox:], 3, 1, nL, c)
+    by = beam_strength(g[:, oy:], 3, 1, nL, c)
     r_bear = min(bx["bearing_ratio"], by["bearing_ratio"])
     r_root = min(bx["root_ratio"], by["root_ratio"])
     st = (6 * (1 - min(1, thin * 3)) + 6 * (1 - min(1, short * 3))
@@ -422,8 +423,8 @@ def expression(node, g=None):
     from . import node3 as N3
     sp = node["spec"]
     g = voxelize(node) if g is None else g
-    ox = int(round(-node.get("origin", (0.0, 0.0))[0] / sp.cell))
-    vb, _ = N3.visible_boundary(g[ox:], sp)
+    ox, oy = (int(round(-v / sp.cell)) for v in node.get("origin", (0.0, 0.0)))
+    vb, _ = N3.visible_boundary(g[ox:, oy:], sp)
     expo = sum(vb.values()) / sp.leg
     if node.get("target", "reveal") == "reveal":
         e = 6 * float(np.clip(expo - 9, 0, 7))
