@@ -136,7 +136,7 @@ def sheet(parts, path, title, sub="", explode=1.0, box=None, azim=-58, elev=30, 
     ax.apply_aspect()
     fig.text(0.98, 0.975, title, ha="right", va="top", fontsize=20, color="#111")
     if sub:
-        fig.text(0.98, 0.945, sub, ha="right", va="top", fontsize=11, color="#444")
+        fig.text(0.98, 0.93, sub, ha="right", va="top", fontsize=11, color="#444")
     if labels and an:
         n = len(an)
         ys = np.linspace(0.92, 0.06, n) if n > 1 else [0.5]
