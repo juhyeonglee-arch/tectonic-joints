@@ -169,6 +169,7 @@ def evaluate(node, target="reveal"):
         s -= 20
     comps = [check.components(g == p) for p in (1, 2, 3)]
     s += 10 if comps == [1, 1, 1] else -40
+    s_lock = s                                  # 여기까지: 조립·잠김·덩어리
     mc = max(1, int(round(20.0 / c)))
     mg = max(1, int(round(35.0 / c)))
     zc = max(1, int(round(20.0 / c)))
@@ -188,7 +189,17 @@ def evaluate(node, target="reveal"):
     # 너무 얇은 층
     thin_band = sum(1 for z0, z1, _ in node["slabs"] if 0 < z1 - z0 < 25)
     s -= 8 * thin_band
+    # 가정 하중(check.LOAD_N)에 대한 받침·장선 뿌리 전단 여유 (두 장선 중 약한 쪽)
+    ratios = []
+    for p, sl in ((2, np.s_[nL - 1, :, :]), (3, np.s_[:, nL - 1, :])):
+        root = float((g[sl] == p).sum()) * c * c / 100.0
+        bear = check.bearing_cm2(g, p, 1, c)
+        ratios.append(check.strength_ratios(bear, root))
+    r_bear = min(r[0] for r in ratios)
+    r_root = min(r[1] for r in ratios)
+    s += 6 * min(1.0, r_bear) + 8 * min(1.0, r_root)
     structure = s
+    s_str = s - s_lock
     # 표현 점수
     vb, top = visible_boundary(g, sp)
     expo = sum(vb.values()) / sp.leg              # 다리 한 변 길이로 나눈 '보이는 경계'
@@ -198,7 +209,9 @@ def evaluate(node, target="reveal"):
     else:
         expr = 6 * float(np.clip(16 - expo, 0, 7))
     return {"score": round(structure + expr, 1), "structure": round(structure, 1),
-            "expression": round(expr, 1), "exposure": round(expo, 2), "vis": vb,
+            "expression": round(expr, 1),
+            "structure_lock": round(s_lock, 1), "structure_strength": round(s_str, 1),
+            "bearing_ratio": r_bear, "root_ratio": r_root, "exposure": round(expo, 2), "vis": vb,
             "assembly": res, "leg_left": left, "grid": g, "top": top}
 
 

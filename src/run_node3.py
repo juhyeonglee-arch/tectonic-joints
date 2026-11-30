@@ -78,8 +78,8 @@ def sheet(rows, path):
         a3.set_title("층별 평면 (위→아래)", fontsize=10, color="#1f4fb4")
         plans(a3, node)
         a1.text(0.0, 1.13, title + "   (왼쪽: 바깥 모서리에서 본 모습)", transform=a1.transAxes, fontsize=14, color="#111")
-        a1.text(0.0, 1.02, f"구조 {r['structure']:.0f} · 표현 {r['expression']:.0f} · 보이는 경계 {r['exposure']:.1f}"
-                f" · 다리 단면 {r['leg_left'] * 100:.0f}% 남음", transform=a1.transAxes, fontsize=10, color="#1f4fb4", va="bottom")
+        a1.text(0.0, 1.02, f"구조 {r['structure']:.0f} (잠김 {r['structure_lock']:.0f} + 강도 {r['structure_strength']:.0f}) · 표현 {r['expression']:.0f} · 보이는 경계 {r['exposure']:.1f}"
+                f" · 다리 단면 {r['leg_left'] * 100:.0f}% 남음 · 장선 뿌리 전단 여유 {r['root_ratio']:.2f}", transform=a1.transAxes, fontsize=10, color="#1f4fb4", va="bottom")
         txt = N.describe(gen) + "\n" + AS.assembly_text(r["assembly"], N.NAMES).replace("\n", "  ")
         a2.text(-1.0, -0.04, "\n".join(sum((textwrap.wrap(t, 110) for t in txt.split("\n")), [])),
                 transform=a2.transAxes, ha="left", va="top", fontsize=9, color="#444")
@@ -131,7 +131,9 @@ for tgt in ("reveal", "hide"):
         picks = [(g, N.evaluate(N.build(SPEC, g), tgt)) for g, _ in N.pick(res, 3)]
     rows = [(f"{TARGET_KO[tgt]} 후보 {i + 1}", g, r, N.build(SPEC, g)) for i, (g, r) in enumerate(picks)]
     rows_all += rows
-    summary[tgt] = [{"제목": t, "점수": r["score"], "구조": r["structure"], "표현": r["expression"],
+    summary[tgt] = [{"제목": t, "점수": r["score"], "구조": r["structure"], "구조_잠김": r["structure_lock"], "구조_강도": r["structure_strength"],
+                     "다리단면_남은비율": round(r["leg_left"], 2), "받침_여유": round(r["bearing_ratio"], 2),
+                     "장선뿌리_전단여유": round(r["root_ratio"], 2), "표현": r["expression"],
                      "보이는경계": r["exposure"], "조립": AS.assembly_text(r["assembly"], N.NAMES),
                      "설명": N.describe(g), "유전자": g} for t, g, r, _ in rows]
     sheet(rows, os.path.join(OUT, f"세부재모서리_{TARGET_KO[tgt]}.png"))

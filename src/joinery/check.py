@@ -111,3 +111,49 @@ def evaluate(j, min_mm=25.0, min_grain_mm=40.0):
 def _opposite(esc):
     a, b = esc
     return a[1] == b[1] and a[0] != b[0]
+
+
+# ---------------------------------------------------------------- 강도 대리 지표
+# 아래 값은 실험 전 '가정'이다. 실제 수종·하중을 받으면 바꾼다.
+LOAD_N = 5000.0          # 보 끝 수직력(반력) 가정 5 kN
+FC90_MPA = 3.0           # 섬유 직각 압축(받침) 허용 응력 가정, 침엽수 대략
+FV_MPA = 1.0             # 전단 허용 응력 가정
+
+
+def bending_left(mask, axis, cell_mm=1.0):
+    """부재 길이 방향(axis) 단면마다 수직 휨 단면계수 W = I / y_max 를 구해
+    가장 약한 단면의 W가 가장 온전한 단면의 몇 배인지(0~1) 돌려준다.
+
+    면적 비율과 달리, 따냄이 한쪽 면(윗면)에 몰릴 때 크게 떨어진다.
+    """
+    m = np.moveaxis(mask, axis, 0)
+    nz = m.shape[-1]
+    zs = (np.arange(nz) + 0.5) * cell_mm
+    ws = []
+    for s in m:
+        cnt = s.sum(axis=tuple(range(s.ndim - 1)))       # 높이별 칸 수
+        a = cnt.sum()
+        if a == 0:
+            continue
+        zc = (cnt * zs).sum() / a
+        idx = np.flatnonzero(cnt)
+        i = (cnt * (zs - zc) ** 2).sum() + a * cell_mm ** 2 / 12
+        ymax = max(zs[idx[-1]] + cell_mm / 2 - zc, zc - (zs[idx[0]] - cell_mm / 2))
+        ws.append(i / ymax)
+    if not ws:
+        return 0.0
+    return float(min(ws) / max(ws))
+
+
+def bearing_cm2(g, upper, lower, cell_mm):
+    """upper 부재 칸이 lower 부재 칸 바로 위에 얹힌 면적(cm²) = 수직 하중을 받치는 면."""
+    n = int(((g[:, :, 1:] == upper) & (g[:, :, :-1] == lower)).sum())
+    return n * cell_mm * cell_mm / 100.0
+
+
+def strength_ratios(bearing_area_cm2, root_area_cm2, load_n=LOAD_N):
+    """가정 하중에 대해 받침(섬유 직각 압축)·장부 뿌리(전단)가 얼마나 여유 있는가.
+    1 이상이면 가정 하중을 견딘다는 뜻 (대리 판정, 해석 아님)."""
+    need_b = load_n / FC90_MPA / 100.0                 # cm²
+    need_v = 1.5 * load_n / FV_MPA / 100.0             # 직사각 단면 최대 전단 1.5V/A
+    return bearing_area_cm2 / need_b, root_area_cm2 / need_v
