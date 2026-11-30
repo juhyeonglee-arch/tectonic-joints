@@ -17,8 +17,18 @@ def view_matrix(azim_deg, elev_deg):
 
 
 def render(quads, azim=-58, elev=28, size=900, pad=0.06, light=(0.45, -0.35, 0.82),
-           bg=(1, 1, 1), line=(0.08, 0.08, 0.08)):
-    """quads: [(corners 4×3, normal 3, color 3, key)] → (H×W×3 이미지)."""
+           bg=(1, 1, 1), line=(0.08, 0.08, 0.08), shade=(0.58, 0.42), thick=1, ssaa=1, xf=False):
+    """quads: [(corners 4×3, normal 3, color 3, key)] → (H×W×3 이미지).
+
+    shade=(바닥, 폭): 면 밝기 = 바닥 + 폭 × 빛 방향 성분.  thick: 윤곽선 굵기(픽셀).
+    ssaa: 크게 그린 뒤 줄여 계단을 없앤다.  xf=True 면 (이미지, 3D→화면 좌표 함수) 를 돌려준다.
+    """
+    if ssaa > 1:
+        im, f = render(quads, azim, elev, size * ssaa, pad, light, bg, line, shade, thick * ssaa, 1, True)
+        h = im.shape[0] // ssaa
+        im = im[:h * ssaa, :h * ssaa].reshape(h, ssaa, h, ssaa, 3).mean(axis=(1, 3))
+        g = (lambda P: f(P) / ssaa)
+        return (im, g) if xf else im
     R, fwd = view_matrix(azim, elev)
     L = np.asarray(light, float)
     L /= np.linalg.norm(L)
@@ -41,8 +51,8 @@ def render(quads, azim=-58, elev=28, size=900, pad=0.06, light=(0.45, -0.35, 0.8
         sx = (p[:, 0] - ctr[0]) * scale + W / 2
         sy = H / 2 - (p[:, 1] - ctr[1]) * scale
         sz = p[:, 2]
-        shade = 0.58 + 0.42 * max(0.0, float(n @ L))
-        c = np.clip(np.asarray(col) * shade, 0, 1)
+        shade_v = shade[0] + shade[1] * max(0.0, float(n @ L))
+        c = np.clip(np.asarray(col) * shade_v, 0, 1)
         for tri in ((0, 1, 2), (0, 2, 3)):
             _tri(sx[list(tri)], sy[list(tri)], sz[list(tri)], c, k, zbuf, kid, img)
 
@@ -50,7 +60,17 @@ def render(quads, azim=-58, elev=28, size=900, pad=0.06, light=(0.45, -0.35, 0.8
     edge = np.zeros((H, W), bool)
     edge[:, 1:] |= kid[:, 1:] != kid[:, :-1]
     edge[1:, :] |= kid[1:, :] != kid[:-1, :]
+    for _ in range(max(0, int(thick) - 1)):
+        e2 = edge.copy()
+        e2[:, 1:] |= edge[:, :-1]
+        e2[1:, :] |= edge[:-1, :]
+        edge = e2
     img[edge] = img[edge] * 0.15 + np.asarray(line) * 0.85
+    if xf:
+        def f(P):
+            p = np.asarray(P, float) @ R.T
+            return np.column_stack([(p[:, 0] - ctr[0]) * scale + W / 2, H / 2 - (p[:, 1] - ctr[1]) * scale])
+        return img, f
     return img
 
 

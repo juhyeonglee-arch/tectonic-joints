@@ -23,8 +23,12 @@ import os
 from . import geom
 
 _FONT = os.path.join(os.path.dirname(__file__), "fonts", "PretendardVariable.ttf")
-MEMBER_CODE = {1: "L", 2: "X", 3: "Y"}
-MEMBER_KO = {1: "다리", 2: "장선 X", 3: "장선 Y"}
+MEMBER_CODE = {1: "L", 2: "X", 3: "Y", 4: "K", 5: "B", 6: "W"}
+MEMBER_KO = {1: "다리", 2: "장선 X", 3: "장선 Y", 4: "열쇠", 5: "빗장", 6: "장선 Y 뒤판"}
+
+
+def node_members(node):
+    return node.get("parts", [1, 2, 3])
 
 
 class Params:
@@ -68,10 +72,10 @@ def snapped_node(node, P):
 def member_sheets(node, P):
     """부재별 판 목록 {p: [dict(k, z0, z1, design=[섬...])]}  k = 부재 안에서 아래부터 1."""
     sl, _ = snap_slabs(node, P)
-    out = {1: [], 2: [], 3: []}
+    out = {p: [] for p in node_members(node)}
     for n0, n1, parts in sl:
-        for p in (1, 2, 3):
-            g = parts[p]
+        for p in out:
+            g = parts.get(p, Polygon())
             if g.is_empty:
                 continue
             g = g.buffer(-P.clear / 2, join_style="mitre")
@@ -219,7 +223,7 @@ def build_parts(node, P, tag):
     ms = member_sheets(node, P)
     rh_cut = (P.pin + P.pin_fit) / 2 - P.kerf / 2
     parts, info = [], {}
-    for p in (1, 2, 3):
+    for p in node_members(node):
         sheets = ms[p]
         Ls = node["spec"].leg * P.scale
         pins, loose = place_pins(sheets, P, p, avoid=None if p == 1 else sbox(0, 0, Ls, Ls))
