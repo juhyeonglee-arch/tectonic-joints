@@ -24,8 +24,9 @@ def _layer(model, name, color, parent=None):
     ly.Color = color
     if parent is not None:
         ly.ParentLayerId = parent.Id
-    idx = model.Layers.Add(ly)
-    return model.Layers[idx]
+    # Layers.Add 의 반환값은 rhino3dm 8은 번호, 9는 None → 방금 더한 마지막 레이어를 직접 집는다
+    model.Layers.Add(ly)
+    return model.Layers[len(model.Layers) - 1]
 
 
 def export(joints, results, path, spacing_mm=150.0, explode=False):
