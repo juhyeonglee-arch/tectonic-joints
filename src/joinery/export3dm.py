@@ -1,6 +1,7 @@
 """Rhino 3dm 내보내기: 결구마다 레이어 '결구::이름::A/B', 단위 mm."""
 import numpy as np
 import rhino3dm as r3
+from shapely.geometry.polygon import orient
 
 from .grid import A, B
 from .mesh import exposed_quads
@@ -27,6 +28,17 @@ def _layer(model, name, color, parent=None):
     # Layers.Add 의 반환값은 rhino3dm 8은 번호, 9는 None → 방금 더한 마지막 레이어를 직접 집는다
     model.Layers.Add(ly)
     return model.Layers[len(model.Layers) - 1]
+
+
+def extrude(poly, z0, z1, offset=(0.0, 0.0, 0.0)):
+    """다각형을 z0~z1 솔리드로. 못 만들면 None.
+
+    rhino3dm 은 곡선이 도는 방향에 따라 뽑는 방향을 뒤집는다. 바깥선을 늘 반시계로 맞춰야
+    층이 위아래로 밀리지 않는다.
+    """
+    ox, oy, oz = (float(v) for v in offset)
+    pts = [r3.Point3d(x + ox, y + oy, z0 + oz) for x, y in orient(poly, 1.0).exterior.coords]
+    return r3.Extrusion.Create(r3.PolylineCurve(pts), float(z1 - z0), True)
 
 
 def export(joints, results, path, spacing_mm=150.0, explode=False):
@@ -72,9 +84,7 @@ def export_slabs(items, path, spacing_mm=200.0):
         for z0, z1, gA, gB in sl:
             for g, ly, tag in ((gA, la, "A"), (gB, lb, "B")):
                 for poly in _polys(g):
-                    pts = [r3.Point3d(px + x, py, z0) for px, py in poly.exterior.coords]
-                    crv = r3.PolylineCurve(pts)
-                    ex = r3.Extrusion.Create(crv, -(z1 - z0), True)
+                    ex = extrude(poly, z0, z1, (x, 0, 0))
                     if ex is None:
                         continue
                     at = r3.ObjectAttributes()

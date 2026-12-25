@@ -22,7 +22,7 @@ import rhino3dm as r3  # noqa: E402
 
 from joinery import novel as NV, node3 as N3, pathlock as PL, laser as LZ, geom, render  # noqa: E402,F401
 from joinery.raster import render as raster  # noqa: E402
-from joinery.export3dm import _layer  # noqa: E402
+from joinery.export3dm import _layer, extrude  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "novel_out"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -270,9 +270,7 @@ def export3dm(rows, path):
                 off = offs_ex.get(p, np.zeros(3)) if mode == "분해" else np.zeros(3)
                 for z0, z1, d in node["slabs"]:
                     for poly in geom._polys(d.get(p, sbox(0, 0, 0, 0))):
-                        crv = r3.PolylineCurve([r3.Point3d(px + x + off[0], py + dy + off[1], z0 + off[2])
-                                                for px, py in poly.exterior.coords])
-                        ex = r3.Extrusion.Create(crv, -(z1 - z0), True)
+                        ex = extrude(poly, z0, z1, (x + off[0], dy + off[1], off[2]))
                         if ex is None:
                             continue
                         at = r3.ObjectAttributes(); at.LayerIndex = ly.Index; at.Name = f"{tag}_{NV.CODE[p]}_z{z0:.0f}"
