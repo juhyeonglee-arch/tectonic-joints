@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import rhino3dm as r3  # noqa: E402
 from joinery import node3 as N, assembly as AS, render, geom  # noqa: E402
 from joinery.raster import render as raster  # noqa: E402
-from joinery.export3dm import _layer  # noqa: E402
+from joinery.export3dm import _layer, extrude  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "node3_out"
 os.makedirs(OUT, exist_ok=True)
@@ -101,8 +101,7 @@ def export(rows, path):
         for z0, z1, parts in node["slabs"]:
             for p, g in parts.items():
                 for poly in geom._polys(g):
-                    crv = r3.PolylineCurve([r3.Point3d(px + x, py, z0) for px, py in poly.exterior.coords])
-                    ex = r3.Extrusion.Create(crv, -(z1 - z0), True)
+                    ex = extrude(poly, z0, z1, (x, 0, 0))
                     if ex is None:
                         continue
                     at = r3.ObjectAttributes()

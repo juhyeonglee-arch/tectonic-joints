@@ -20,7 +20,7 @@ from shapely.geometry import box as sbox  # noqa: E402
 
 from joinery import node3 as N, assembly as AS, laser as LZ, geom, render  # noqa: E402,F401
 from joinery.raster import render as raster  # noqa: E402
-from joinery.export3dm import _layer  # noqa: E402
+from joinery.export3dm import _layer, extrude  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "m3_out"
 CAND = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "..", "node3_세부재모서리_v0.1", "후보목록.json")
@@ -208,8 +208,7 @@ def add_3dm(model, root, node_parts, name, dx, P):
     for q in node_parts:
         g = q["design"]
         for poly in geom._polys(g):
-            crv = r3.PolylineCurve([r3.Point3d(x + dx, y, q["z0"]) for x, y in poly.exterior.coords])
-            ex = r3.Extrusion.Create(crv, -(q["z1"] - q["z0"]), True)
+            ex = extrude(poly, q["z0"], q["z1"], (dx, 0, 0))
             if ex is None:
                 continue
             at = r3.ObjectAttributes(); at.LayerIndex = lys[q["member"]].Index; at.Name = q["id"]
