@@ -55,15 +55,17 @@ def removable(g, part, remaining, dirs):
     return [n for n, d in dirs.items() if free_along(mover, fixed, d)]
 
 
-def disassemble(g, parts=None, dirs=None, base=None):
+def disassemble(g, parts=None, dirs=None, base=None, free=None):
     """분해 순서 찾기 (깊이 우선, 작은 n이라 전수 탐색).
 
+    free: free(부재, 남은 부재들) → 빠지는 방향들. 주면 격자 g 대신 이것으로 검사한다.
     base: 땅에 붙어 끝까지 남는 부재(예: 기둥). 마지막에 남으면 된다.
     반환: dict(order=[(부재, 방향들)], keys=[다 조립된 상태에서 빠지는 부재], ok=bool)
     """
     parts = parts or sorted(int(p) for p in np.unique(g) if p)
     dirs = dirs or AXIS_DIRS
-    full = {p: removable(g, p, parts, dirs) for p in parts}
+    free = free or (lambda p, remaining: removable(g, p, remaining, dirs))
+    full = {p: free(p, parts) for p in parts}
     keys = [p for p in parts if full[p] and p != base]
 
     best = None
@@ -78,7 +80,7 @@ def disassemble(g, parts=None, dirs=None, base=None):
         for p in remaining:
             if p == base:
                 continue
-            ds = full[p] if len(remaining) == len(parts) else removable(g, p, remaining, dirs)
+            ds = full[p] if len(remaining) == len(parts) else free(p, remaining)
             if ds:
                 dfs([q for q in remaining if q != p], seq + [(p, ds)])
                 if best is not None:
