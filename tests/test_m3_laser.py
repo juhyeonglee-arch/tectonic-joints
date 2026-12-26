@@ -72,18 +72,17 @@ def test_적층확인_3dm(m3):
 
 
 # 판 두께에 맞춰 층 경계를 옮겨도 빠지는 방향(= 잠김)이 바뀌면 안 된다.
-# 알려진 문제: 숨김 노드는 판 두께 2.7·2.9·4mm에서 장선 X가 +x로 빠지게 된다 (저장소 이슈 참고).
-LOCK_CASES = [("3.0", None), ("2.8", None), ("3.2", None),
-              ("2.7", "숨김 노드 장선 X가 +x로 빠짐 (알려진 문제)")]
+LOCK_CASES = ["3.0", "2.8", "3.2", "2.7", "2.9", "4.0"]
 
 
-@pytest.mark.parametrize("t,known", LOCK_CASES, ids=[f"{t}mm" for t, _ in LOCK_CASES])
-def test_판맞춤후_잠김_유지(t, known, out, request):
-    if known:
-        request.applymarker(pytest.mark.xfail(reason=known, strict=True))
+@pytest.mark.parametrize("t", LOCK_CASES, ids=[f"{t}mm" for t in LOCK_CASES])
+def test_판맞춤후_잠김_유지(t, out):
     d = out / f"m3_잠김확인_{t}mm"
     run("run_m3.py", d, EXAMPLES / "node3_후보목록.json", env={"M3_T": t, "M3_SCALES": "1"})
     rep = json.loads((d / "출력보고.json").read_text(encoding="utf-8"))
     bad = {k: (n["빠짐 원래"], n["빠짐 판맞춤"]) for k, n in rep["노드"].items()
            if n["빠짐 판맞춤"] != n["빠짐 원래"]}
     assert not bad, bad
+    # 잡아 주는 걸림이 공차를 빼고도 5mm 넘게 남아야 한다 (열쇠처럼 원래 빠지는 방향은 None)
+    for k, n in rep["노드"].items():
+        assert all(b is None or b > 5 for b in n["당길 때 걸림 깊이(공차 뺀 mm)"].values()), k

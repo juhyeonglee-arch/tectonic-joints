@@ -2,6 +2,7 @@
 
 python run_m3.py <출력폴더> <node3 후보목록.json>
 환경변수(없으면 기본값): M3_T=3.0  M3_KERF=0.2  M3_CLEAR=0.2  M3_PIN=4.0  M3_BED=600x400  M3_SCALES=1,0.5
+  M3_BITE=6  장선이 뽑히지 않게 잡아 주는 걸림의 최소 깊이(mm, 1대1 기준). 0이면 보강하지 않음
 """
 import csv
 import json
@@ -18,7 +19,7 @@ from matplotlib.path import Path  # noqa: E402
 import rhino3dm as r3  # noqa: E402
 from shapely.geometry import box as sbox  # noqa: E402
 
-from joinery import node3 as N, assembly as AS, laser as LZ, geom, render  # noqa: E402,F401
+from joinery import node3 as N, assembly as AS, bite as BT, laser as LZ, geom, render  # noqa: E402,F401
 from joinery.raster import render as raster  # noqa: E402
 from joinery.export3dm import _layer, extrude  # noqa: E402
 
@@ -30,6 +31,7 @@ KERF = float(env("M3_KERF", 0.2))
 CLEAR = float(env("M3_CLEAR", 0.2))
 PIN = float(env("M3_PIN", 4.0))
 BED = tuple(float(v) for v in env("M3_BED", "600x400").lower().split("x"))
+BITE = float(env("M3_BITE", 6.0))
 SCALES = [float(v) for v in env("M3_SCALES", "1,0.5").split(",")]
 
 SPEC = N.Spec3(leg=120, aw=60, ah=120, ext=150, below=120)
@@ -218,7 +220,7 @@ def add_3dm(model, root, node_parts, name, dx, P):
 def main():
     os.makedirs(OUT, exist_ok=True)
     cand = json.load(open(CAND, encoding="utf-8"))
-    report = {"가정": {"판두께": T, "커프": KERF, "맞춤공차": CLEAR, "핀지름": PIN, "작업대": BED}, "노드": {}}
+    report = {"가정": {"판두께": T, "커프": KERF, "맞춤공차": CLEAR, "핀지름": PIN, "작업대": BED, "최소 걸림": BITE}, "노드": {}}
     model = r3.File3dm(); model.Settings.ModelUnitSystem = r3.UnitSystem.Millimeters
     root = _layer(model, "M3 레이저 적층 (판 경계·공차 반영)", (40, 40, 40, 255))
     dx3 = 0.0
@@ -228,10 +230,13 @@ def main():
         for tgt, i, tag, ko in NODES:
             c = cand[tgt][i]
             gen = c["유전자"]
+            node0 = N.build(SPEC, gen)
+            r0 = N.evaluate(node0, tgt, BT.disassemble(node0))
+            gen, fixes = BT.deepen(SPEC, gen, BITE, N.build)
             node = N.build(SPEC, gen)
-            r0 = N.evaluate(node, tgt)
             sn = LZ.snapped_node(node, P)
-            r1 = N.evaluate(sn, tgt)
+            r1 = N.evaluate(sn, tgt, BT.disassemble(sn, CLEAR))
+            bites = {p: max(0.0, b - CLEAR) if b else None for p, b in BT.pull_bites(sn).items()}
             _, zrep = LZ.snap_slabs(node, P)
             parts, info = LZ.build_parts(node, P, tag)
             thin = LZ.thin_warnings(parts)
@@ -250,7 +255,8 @@ def main():
                                 f"{tag}_판{where[q['id']]:02d}.dxf", len(q["holes"]), "예" if q["top"] else ""])
             sub = (f"{c['설명'].splitlines()[0]} · {c['설명'].splitlines()[1].replace('위→아래  ', '위→아래: ')}\n"
                    f"축척 {scale_tag(s)} · 판 {T:g}mm MDF · 커프 {KERF:g} · 맞춤 공차 {CLEAR:g} (부재 사이 틈) · "
-                   f"판 경계 맞춘 뒤 검사: 열쇠 = {', '.join(N.NAMES[k] for k in r1['assembly']['keys']) or '없음'}, 구조 {r1['structure']:.0f}")
+                   f"판 경계 맞춘 뒤 검사: 열쇠 = {', '.join(N.NAMES[k] for k in r1['assembly']['keys']) or '없음'}, 구조 {r1['structure']:.0f}"
+                   + "".join(f" · {q['부재']} 걸림 {q['걸림 전'] * s:.1f}→{q['걸림 후'] * s:.1f}mm 보강" for q in fixes))
             order_sheet(f"{ko} 노드 — 레이저 적층 조립 순서도 ({scale_tag(s)})", sub, node, sn, r1["assembly"], info, P, tag,
                         os.path.join(d, "조립순서도.png"))
             add_3dm(model, root, parts, f"{scale_tag(s)} {ko}", dx3, P)
@@ -263,6 +269,8 @@ def main():
                 "조립 원래": AS.assembly_text(r0["assembly"], N.NAMES),
                 "조립 판맞춤": AS.assembly_text(r1["assembly"], N.NAMES),
                 "빠짐 원래": r0["assembly"]["full_free"], "빠짐 판맞춤": r1["assembly"]["full_free"],
+                "걸림 보강(1대1 mm)": fixes,
+                "당길 때 걸림 깊이(공차 뺀 mm)": {N.NAMES[p]: b if b is None else round(b, 2) for p, b in bites.items()},
                 "구조 원래": r0["structure"], "구조 판맞춤": r1["structure"],
                 "핀": {LZ.MEMBER_KO[p]: [{k: (round(v, 1) if isinstance(v, float) else v) for k, v in q.items()} for q in info[p]["pins"]] for p in (1, 2, 3)},
                 "핀 없는 조각": {LZ.MEMBER_KO[p]: info[p]["loose"] for p in (1, 2, 3)},

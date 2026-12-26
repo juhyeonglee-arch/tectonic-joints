@@ -144,11 +144,12 @@ def visible_boundary(g, sp):
     return parts, top
 
 
-def evaluate(node, target="reveal"):
+def evaluate(node, target="reveal", assembly=None):
+    """assembly: 이미 구한 조립 검사 결과(bite.disassemble). 없으면 격자로 구한다."""
     sp = node["spec"]
     g = voxelize(node)
     c = sp.cell
-    res = AS.disassemble(g, base=1)
+    res = assembly or AS.disassemble(g, base=1)
     full = res["full_free"]
     # 구조 점수
     s = 0.0
