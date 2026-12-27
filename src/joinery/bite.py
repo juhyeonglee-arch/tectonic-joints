@@ -7,9 +7,8 @@
 import copy
 
 import numpy as np
-from shapely import affinity
+import shapely
 from shapely.geometry import Polygon
-from shapely.ops import unary_union
 
 from . import assembly as AS, check, geom
 
@@ -17,18 +16,31 @@ EPS = 1e-3
 PULL = {2: "+x", 3: "+y"}          # 장선이 자기 축으로 뽑히는 방향
 
 
-def sweep(g, d, dist):
-    """다각형 g를 d 방향으로 dist만큼 밀 때 지나가는 자리."""
-    dx, dy = d[0] * dist, d[1] * dist
-    out = [g, affinity.translate(g, dx, dy)]
+def swept(g, d, dist):
+    """다각형 g를 d 방향으로 dist만큼 밀 때 지나가는 자리를, 변마다의 평행사변형 조각들로.
+
+    조각을 합치지 않는다. 거의 겹치는 빗변이 많아 합집합 계산이 실패할 수 있다.
+    """
+    v = np.array([d[0], d[1]], float) * dist
+    quads = [np.empty((0, 4, 2))]
     for poly in geom._polys(g):
         for ring in (poly.exterior, *poly.interiors):
             c = np.asarray(ring.coords)
-            for a, b in zip(c[:-1], c[1:]):
-                q = Polygon([a, b, b + (dx, dy), a + (dx, dy)])
-                if q.area > 1e-9:
-                    out.append(q.buffer(0))
-    return unary_union(out)
+            p, q = c[:-1], c[1:]
+            quads.append(np.stack([p, q, q + v, p + v], axis=1))
+    out = shapely.polygons(np.concatenate(quads))
+    return out[shapely.area(out) > 1e-9]
+
+
+def _longest(spans):
+    """겹치거나 맞닿은 구간을 이었을 때 가장 긴 길이."""
+    best, start, end = 0.0, None, None
+    for a, b in sorted(spans):
+        if end is None or a > end + EPS:
+            start, end = a, b
+        end = max(end, b)
+        best = max(best, end - start)
+    return best
 
 
 def bite(node, part, others, direction):
@@ -55,11 +67,12 @@ def bite(node, part, others, direction):
         m = a.get(part, Polygon())
         if m.is_empty:
             continue
-        path = sweep(m, d, dist)
+        path = swept(m, d, dist)
         for q in others:
-            for r in geom._polys(path.intersection(a.get(q, Polygon()))):
-                if r.area > EPS:
-                    best = max(best, r.bounds[ax + 2] - r.bounds[ax])
+            hit = shapely.intersection(path, a.get(q, Polygon()))
+            hit = hit[shapely.area(hit) > EPS]
+            bb = shapely.bounds(hit)
+            best = max(best, _longest(zip(bb[:, ax], bb[:, ax + 2])))
     return float(best)
 
 

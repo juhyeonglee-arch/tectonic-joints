@@ -61,3 +61,35 @@ def test_충분하면_그대로():
 def test_격자_검사와_같은_결과():
     node = N.build(SPEC, HIDE)
     assert B.disassemble(node) == AS.disassemble(N.voxelize(node), base=1)
+
+
+# 5mm 격자로는 조립되는 것처럼 보이지만 장선 X가 장선 Y에 3.45mm 부딪히는 꼴 (예전 '드러냄 후보 2')
+CLASH = {"over": 0, "flush": 0, "bands": [
+    {"frac": 0.9857470613206808, "x": ["lap", {"depth": 1.0}],
+     "y": ["tenon", {"w": 0.37078965053768964, "off": -0.3059559336253227, "depth": 0.5695951082913173}], "pri": "y"},
+    {"frac": 1.566568102842293,
+     "x": ["dove", {"neck": 0.31791637479454077, "head": 0.7380321751155263, "depth": 0.5125495146634969}],
+     "y": ["lap", {"depth": 1.0}], "pri": "x"}]}
+
+
+def test_격자가_놓친_부딪힘을_잡는다():
+    node = N.build(SPEC, CLASH)
+    assert AS.disassemble(N.voxelize(node), base=1)["ok"]
+    fine = dict(node, spec=N.Spec3(cell=1.0))
+    assert not AS.disassemble(N.voxelize(fine), base=1)["ok"]
+    assert not N.evaluate(node)["assembly"]["ok"]
+
+
+@pytest.mark.parametrize("target", ["reveal", "hide"])
+def test_저장된_후보는_모두_조립된다(target):
+    for c in CAND[target]:
+        assert N.evaluate(N.build(SPEC, c["유전자"]), target)["assembly"]["ok"], c["제목"]
+
+
+def test_탐색이_고른_후보는_1mm_격자로도_조립된다():
+    picks = N.pick(N.search(SPEC, "reveal", pop=24, gens=5), 3)
+    assert picks
+    for gen, r in picks:
+        assert r["assembly"]["ok"]
+        fine = dict(N.build(SPEC, gen), spec=N.Spec3(cell=1.0))
+        assert AS.disassemble(N.voxelize(fine), base=1)["ok"], N.describe(gen)
