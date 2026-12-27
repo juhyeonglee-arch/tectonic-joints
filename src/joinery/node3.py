@@ -21,8 +21,9 @@ import shapely
 from shapely.geometry import box as sbox, Polygon
 from shapely.ops import unary_union
 
-from . import assembly as AS, check, geom
+from . import bite, check, geom
 
+FIT_MM = 0.2          # 맞춤 공차(mm): 이보다 얕은 부딪힘은 실물에서 지나간다
 NAMES = {1: "다리", 2: "장선 X", 3: "장선 Y"}
 
 
@@ -145,11 +146,15 @@ def visible_boundary(g, sp):
 
 
 def evaluate(node, target="reveal", assembly=None):
-    """assembly: 이미 구한 조립 검사 결과(bite.disassemble). 없으면 격자로 구한다."""
+    """assembly: 이미 구한 조립 검사 결과(bite.disassemble). 없으면 여기서 구한다.
+
+    조립은 격자가 아니라 다각형으로 검사한다. 5mm 격자는 몇 mm짜리 부딪힘을 놓쳐,
+    조립할 수 없는 꼴이 높은 점수를 받는다.
+    """
     sp = node["spec"]
     g = voxelize(node)
     c = sp.cell
-    res = assembly or AS.disassemble(g, base=1)
+    res = assembly or bite.disassemble(node, FIT_MM)
     full = res["full_free"]
     # 구조 점수
     s = 0.0
