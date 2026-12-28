@@ -23,7 +23,6 @@ from shapely.ops import unary_union
 
 from . import bite, check, geom
 
-FIT_MM = 0.2          # 맞춤 공차(mm): 이보다 얕은 부딪힘은 실물에서 지나간다
 NAMES = {1: "다리", 2: "장선 X", 3: "장선 Y"}
 
 
@@ -154,7 +153,7 @@ def evaluate(node, target="reveal", assembly=None):
     sp = node["spec"]
     g = voxelize(node)
     c = sp.cell
-    res = assembly or bite.disassemble(node, FIT_MM)
+    res = assembly or bite.disassemble(node, bite.FIT_MM)
     full = res["full_free"]
     # 구조 점수
     s = 0.0

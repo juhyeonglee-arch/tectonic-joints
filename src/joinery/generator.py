@@ -22,10 +22,9 @@ import math
 import random
 
 import numpy as np
-from scipy import ndimage
 
 from .grid import Joint, A, B, EMPTY
-from . import check
+from . import bite, check, geom
 
 ELEM_KO = {"none": "없음", "tenon": "장부", "dove": "주먹장", "lap": "턱"}
 
@@ -103,36 +102,12 @@ def build(spec, genome):
 
 
 # ----------------------------------------------------------------- 검사
-def sweep_free(g, d, mover=B, fixed=A):
-    """임의 방향 d로 mover를 끝까지 밀어 낼 수 있는가 (표면 칸만 추적)."""
-    pm = g == mover
-    surf = pm & ~ndimage.binary_erosion(pm, border_value=0)
-    pts = np.argwhere(surf).astype(float) + 0.5
-    d = np.asarray(d, float)
-    d[np.abs(d) < 1e-9] = 0
-    d = d / np.abs(d).max() * 0.7         # 한 걸음 < 1칸
-    shp = np.array(g.shape)
-    fx = g == fixed
-    if np.count_nonzero(d) > 1:
-        # 비스듬한 방향: 복셀 계단끼리 걸리는 가짜 충돌을 없애려고 고정 부재를 한 칸 깎는다
-        # (실물에서는 레이저 판의 빗선이 곧게 잘리므로 이 계단이 없다)
-        fx = ndimage.binary_erosion(fx, border_value=1)
-    alive = np.ones(len(pts), bool)
-    for k in range(1, int(shp.max() * 1.6 / 0.7) + 2):
-        q = np.floor(pts[alive] + d * k).astype(int)
-        inside = np.all((q >= 0) & (q < shp), axis=1)
-        if not inside.any():
-            return True
-        qi = q[inside]
-        if fx[qi[:, 0], qi[:, 1], qi[:, 2]].any():
-            return False
-        idx = np.flatnonzero(alive)
-        alive[idx[~inside]] = False
-    return True
+def escapes(j, slack=bite.FIT_MM):
+    """B가 빠지는 방향들 {이름: 벡터}.
 
-
-def escapes(j):
-    g = j.grid
+    격자가 아니라 층별 다각형을 밀어 본다. 5mm 격자는 몇 mm짜리 부딪힘을 놓쳐, 끼울 수 없는
+    꼴이 '위로만 빠짐'으로 높은 점수를 받는다. slack(mm) 이하의 부딪힘은 지나가는 것으로 본다.
+    """
     co, s, _ = j.meta["bout"]
     dirs = {"위로": (0, 0, 1), "아래로": (0, 0, -1),
             "B축 바깥으로": (co, s, 0), "B축 안으로": (-co, -s, 0),
@@ -140,11 +115,9 @@ def escapes(j):
     # A축 방향도 (사잇각이 기울면 B가 A를 따라 미끄러질 수 있다)
     dirs["A축(+x)"] = (1, 0, 0)
     dirs["A축(−x)"] = (-1, 0, 0)
-    out = {}
-    for name, d in dirs.items():
-        if sweep_free(g, d):
-            out[name] = d
-    return out
+    node = {"slabs": [(z0, z1, {A: gA, B: gB}) for z0, z1, gA, gB in geom.slabs(j)],
+            "size": tuple(n * j.cell_mm for n in j.grid.shape)}
+    return {name: d for name, d in dirs.items() if bite.bite(node, B, [A], d) <= slack + bite.EPS}
 
 
 def a_section_left(j):
