@@ -13,6 +13,7 @@ from shapely.geometry import Polygon
 from . import assembly as AS, check, geom
 
 EPS = 1e-3
+FIT_MM = 0.2          # 맞춤 공차(mm): 이보다 얕은 부딪힘은 실물에서 지나간다
 PULL = {2: "+x", 3: "+y"}          # 장선이 자기 축으로 뽑히는 방향
 
 
@@ -44,8 +45,11 @@ def _longest(spans):
 
 
 def bite(node, part, others, direction):
-    """part를 direction(AXIS_DIRS 이름)으로 밀 때 others에 걸리는 폭(mm). 0이면 안 걸림."""
-    d = AS.AXIS_DIRS[direction]
+    """part를 direction으로 밀 때 others에 걸리는 폭(mm). 0이면 안 걸림.
+
+    direction: AXIS_DIRS 이름 또는 벡터. 벡터는 평면 안(아무 각도)이거나 곧은 위·아래.
+    """
+    d = AS.AXIS_DIRS[direction] if isinstance(direction, str) else direction
     slabs = sorted(node["slabs"], key=lambda s: s[0])
     best = 0.0
     if d[2]:                                       # 위·아래: 겹치는 자리의 가장 넓은 폭
@@ -62,7 +66,8 @@ def bite(node, part, others, direction):
                             best = max(best, min(np.hypot(*(c[1] - c[0])), np.hypot(*(c[2] - c[1]))))
         return float(best)
     dist = 2 * max(node["size"][:2])
-    ax = 1 if d[0] else 0                          # 미는 방향에 직각인 축
+    side = np.array([-d[1], d[0]], float)          # 미는 방향에 직각인 축
+    side /= np.linalg.norm(side)
     for _, _, a in slabs:
         m = a.get(part, Polygon())
         if m.is_empty:
@@ -71,8 +76,14 @@ def bite(node, part, others, direction):
         for q in others:
             hit = shapely.intersection(path, a.get(q, Polygon()))
             hit = hit[shapely.area(hit) > EPS]
-            bb = shapely.bounds(hit)
-            best = max(best, _longest(zip(bb[:, ax], bb[:, ax + 2])))
+            if not len(hit):
+                continue
+            xy, k = shapely.get_coordinates(hit, return_index=True)
+            t = xy @ side
+            lo, hi = np.full(len(hit), np.inf), np.full(len(hit), -np.inf)
+            np.minimum.at(lo, k, t)
+            np.maximum.at(hi, k, t)
+            best = max(best, _longest(zip(lo, hi)))
     return float(best)
 
 
