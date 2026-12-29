@@ -64,11 +64,12 @@ def plans(ax, node):
 
 def sheet(rows, path):
     fig = plt.figure(figsize=(19, 5.0 * len(rows)), dpi=120, facecolor="white")
-    gs = fig.add_gridspec(len(rows), 3, width_ratios=[1, 1, 1.25], hspace=0.5, wspace=0.03)
+    gs = fig.add_gridspec(len(rows), 3, width_ratios=[1, 1, 1.25], hspace=0.5, wspace=0.03, top=0.88)
     for i, (title, gen, r, node) in enumerate(rows):
         a1 = fig.add_subplot(gs[i, 0])
         a1.imshow(raster(N.quads(node, COLORS), azim=-135, elev=32, size=640))   # 바깥 모서리 쪽
         a1.set_axis_off()
+        a1.set_title("바깥 모서리에서 본 모습", fontsize=10, color="#1f4fb4")
         a2 = fig.add_subplot(gs[i, 1])
         a2.imshow(raster(N.quads(node, COLORS, explode_offsets(r)), azim=45, elev=30, size=640))
         a2.set_axis_off()
@@ -77,14 +78,14 @@ def sheet(rows, path):
         a3.set_axis_off()
         a3.set_title("층별 평면 (위→아래)", fontsize=10, color="#1f4fb4")
         plans(a3, node)
-        a1.text(0.0, 1.13, title + "   (왼쪽: 바깥 모서리에서 본 모습)", transform=a1.transAxes, fontsize=14, color="#111")
-        a1.text(0.0, 1.02, f"구조 {r['structure']:.0f} (잠김 {r['structure_lock']:.0f} + 강도 {r['structure_strength']:.0f}) · 표현 {r['expression']:.0f} · 보이는 경계 {r['exposure']:.1f}"
+        a1.text(0.0, 1.175, title, transform=a1.transAxes, fontsize=14, color="#111")
+        a1.text(0.0, 1.09, f"구조 {r['structure']:.0f} (잠김 {r['structure_lock']:.0f} + 강도 {r['structure_strength']:.0f}) · 표현 {r['expression']:.0f} · 보이는 경계 {r['exposure']:.1f}"
                 f" · 다리 단면 {r['leg_left'] * 100:.0f}% 남음 · 장선 뿌리 전단 여유 {r['root_ratio']:.2f}", transform=a1.transAxes, fontsize=10, color="#1f4fb4", va="bottom")
         txt = N.describe(gen) + "\n" + AS.assembly_text(r["assembly"], N.NAMES).replace("\n", "  ")
-        a2.text(-1.0, -0.04, "\n".join(sum((textwrap.wrap(t, 110) for t in txt.split("\n")), [])),
-                transform=a2.transAxes, ha="left", va="top", fontsize=9, color="#444")
+        a1.text(0.0, -0.04, "\n".join(sum((textwrap.wrap(t, 110) for t in txt.split("\n")), [])),
+                transform=a1.transAxes, ha="left", va="top", fontsize=9, color="#444")
     fig.suptitle(f"세 부재 모서리 — {SPEC.label()}   회색 = 다리  파랑 = 장선 X  남색 = 장선 Y",
-                 fontsize=16, color="#111", y=0.995)
+                 fontsize=16, color="#111", y=0.965)
     fig.savefig(path, facecolor="white", bbox_inches="tight")
     plt.close(fig)
 
