@@ -31,14 +31,28 @@ def _layer(model, name, color, parent=None):
 
 
 def extrude(poly, z0, z1, offset=(0.0, 0.0, 0.0)):
-    """다각형을 z0~z1 솔리드로. 못 만들면 None.
+    """다각형을 구멍까지 뚫린 z0~z1 솔리드로. 바깥선을 못 만들면 None.
 
     rhino3dm 은 곡선이 도는 방향에 따라 뽑는 방향을 뒤집는다. 바깥선을 늘 반시계로 맞춰야
     층이 위아래로 밀리지 않는다.
     """
     ox, oy, oz = (float(v) for v in offset)
-    pts = [r3.Point3d(x + ox, y + oy, z0 + oz) for x, y in orient(poly, 1.0).exterior.coords]
-    return r3.Extrusion.Create(r3.PolylineCurve(pts), float(z1 - z0), True)
+    poly = orient(poly, 1.0)
+
+    def curve(ring):
+        return r3.PolylineCurve([r3.Point3d(x + ox, y + oy, z0 + oz) for x, y in ring.coords])
+
+    ex = r3.Extrusion.Create(curve(poly.exterior), float(z1 - z0), True)
+    if ex is None or not poly.interiors:
+        return ex
+    # 구멍 선은 솔리드의 단면 좌표로 옮겨서 넣는다
+    inv = ex.GetProfileTransformation(0.0).TryGetInverse()
+    inv = inv[1] if isinstance(inv, tuple) else inv      # rhino3dm 9는 (성공 여부, 행렬), 8은 행렬
+    for ring in poly.interiors:
+        c = curve(ring)
+        if not (c.Transform(inv) and ex.AddInnerProfile(c)):
+            raise ValueError(f"3dm: z {z0:g}~{z1:g} 층의 구멍을 뚫지 못함")
+    return ex
 
 
 def export(joints, results, path, spacing_mm=150.0, explode=False):

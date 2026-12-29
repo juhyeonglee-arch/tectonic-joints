@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import rhino3dm as r3
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 
 from conftest import SRC
 
@@ -54,3 +54,23 @@ def test_저장한_층이_이름의_높이에_있다(tmp_path):
     for o in solids:
         z0, z1 = map(float, re.search(r"_z(\d+)-(\d+)$", o.Attributes.Name).groups())
         assert _z(o.Geometry) == pytest.approx((z0, z1))
+
+
+@pytest.mark.parametrize("turn", [1, -1], ids=["그대로", "뒤집은 선"])
+def test_구멍이_제자리에_뚫린다(tmp_path, turn):
+    """저장한 파일을 다시 읽어, 솔리드의 옆면이 구멍 둘레 자리에 있는지 본다."""
+    holes = [box(10, 10, 30, 40), box(50, 20, 80, 70)]
+    poly = Polygon([(0, 0), (90, 0), (90, 80), (0, 80)][::turn], [list(h.exterior.coords)[::turn] for h in holes])
+    ex = extrude(poly, 100, 130, (500, 7, 3))
+    assert ex.IsValid and ex.IsSolid and ex.ProfileCount == 3
+    model = r3.File3dm()
+    model.Objects.AddExtrusion(ex, r3.ObjectAttributes())
+    path = str(tmp_path / "구멍.3dm")
+    model.Write(path, 7)
+    [obj] = r3.File3dm.Read(path).Objects
+    brep = obj.Geometry.ToBrep(True)
+    assert brep.IsValid and brep.IsSolid
+    corners = {(round(v.Location.X, 3), round(v.Location.Y, 3), round(v.Location.Z, 3))
+               for v in (brep.Vertices[i] for i in range(len(brep.Vertices)))}
+    want = {(x + 500, y + 7, z) for r in (poly.exterior, *poly.interiors) for x, y in r.coords for z in (103, 133)}
+    assert corners == want

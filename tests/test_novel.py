@@ -9,7 +9,7 @@ import rhino3dm
 from conftest import EXAMPLES, SRC, run
 
 sys.path.insert(0, str(SRC))
-from joinery import novel as NV, pathlock as PL  # noqa: E402
+from joinery import novel as NV, pathlock as PL, tectonic as T  # noqa: E402
 
 
 def test_경로검사_ㄱ자_걸쇠():
@@ -41,6 +41,21 @@ def test_직접설계_후보(name):
     for p in (2, 3):
         assert a["full_path"][p] is None                            # 장선은 꺾어도 못 뺀다
         assert node["pull_axes"][p] not in r["straight"][p]         # 축 당김에 걸린다
+
+
+def _all_nodes():
+    q = json.loads((EXAMPLES / "새결구_후보목록.json").read_text(encoding="utf-8"))["생성기"]["치수"]
+    return {**{k: f for k, f in NV.CANDIDATES.items()}, "열쇠 없는 걸쇠": lambda: NV.hook_family(q), **T.CANDIDATES}
+
+
+@pytest.mark.parametrize("name", list(_all_nodes()))
+def test_촘촘한_격자로도_같은_순서와_길(name):
+    """검사 칸보다 작은 치수(빗장 구멍 7.5mm, 둥근 기둥)가 숨어 있어도 조립·잠김 판정이 같아야 한다."""
+    node = _all_nodes()[name]()
+    c = node["spec"].cell
+    a, b = (PL.disassemble(NV.voxelize(node, k), base=1, cell=k) for k in (c, c / 2))
+    mm = lambda r: [(p, [(d, n * r["cell"]) for d, n in w]) for p, w in r["order"]]
+    assert b["ok"] and mm(a) == mm(b) and a["keys"] == b["keys"]
 
 
 def test_연쇄걸쇠는_곧은검사로는_조립불가():
@@ -78,7 +93,9 @@ def test_run_novel(out):
     pngs = sorted(d.glob("새결구_*.png"))
     assert len(pngs) == 5 and all(p.stat().st_size > 50_000 for p in pngs)
     f = rhino3dm.File3dm.Read(str(d / "새결구.3dm"))
-    assert f is not None and len(f.Objects) > 100
+    solids = [o.Geometry for o in f.Objects if isinstance(o.Geometry, rhino3dm.Extrusion)]
+    assert len(solids) > 100 and all(s.IsValid and s.IsSolid for s in solids)
+    assert sum(s.ProfileCount > 1 for s in solids) == 14            # 고리·걸쇠 홈처럼 구멍 있는 층 (조립 7 + 분해 7)
     s = json.loads((d / "후보목록.json").read_text(encoding="utf-8"))
     assert len(s["후보"]) == 6
     for tag, v in s["레이저"].items():

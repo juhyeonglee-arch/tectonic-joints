@@ -275,10 +275,6 @@ def export3dm(rows, path):
                             continue
                         at = r3.ObjectAttributes(); at.LayerIndex = ly.Index; at.Name = f"{tag}_{NV.CODE[p]}_z{z0:.0f}"
                         model.Objects.AddExtrusion(ex, at)
-                        for hole in poly.interiors:          # 구멍은 따로 선으로 (고리 확인용)
-                            hc = r3.PolylineCurve([r3.Point3d(px + x + off[0], py + dy + off[1], z0 + off[2])
-                                                   for px, py in hole.coords])
-                            model.Objects.AddCurve(hc, at)
         at = r3.ObjectAttributes(); at.LayerIndex = jl.Index
         model.Objects.AddTextDot(f"{tag}. {title}", r3.Point3d(x + 100, -80, 0), at)
         x += node["size"][0] + 300
