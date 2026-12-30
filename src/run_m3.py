@@ -17,7 +17,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import PathPatch, Rectangle  # noqa: E402
 from matplotlib.path import Path  # noqa: E402
 import rhino3dm as r3  # noqa: E402
-from shapely.geometry import box as sbox  # noqa: E402
+from shapely.geometry import Point, box as sbox  # noqa: E402
+from shapely.ops import unary_union  # noqa: E402
 
 from joinery import node3 as N, assembly as AS, bite as BT, laser as LZ, geom, render  # noqa: E402,F401
 from joinery.raster import render as raster  # noqa: E402
@@ -203,18 +204,28 @@ def bed_preview(beds, title, path, P):
     plt.close(fig)
 
 
-def add_3dm(model, root, node_parts, name, dx, P):
+def add_3dm(model, root, node_parts, info, name, tag, dx, P):
+    """실제로 잘릴 판들과 정렬 핀. 핀 구멍은 커프를 뺀 다 잘린 뒤의 크기다."""
     jl = _layer(model, name, (40, 40, 40, 255), root)
     cols = {1: (200, 200, 200, 255), 2: (77, 133, 230, 255), 3: (38, 70, 133, 255)}
     lys = {p: _layer(model, LZ.MEMBER_KO[p], cols[p], jl) for p in (1, 2, 3)}
+    disc = lambda x, y, d: Point(x, y).buffer(d / 2, 8)
     for q in node_parts:
         g = q["design"]
+        if q["holes"]:
+            g = g.difference(unary_union([disc(h.centroid.x, h.centroid.y, P.pin + P.pin_fit) for h in q["holes"]]))
         for poly in geom._polys(g):
             ex = extrude(poly, q["z0"], q["z1"], (dx, 0, 0))
             if ex is None:
                 continue
             at = r3.ObjectAttributes(); at.LayerIndex = lys[q["member"]].Index; at.Name = q["id"]
             model.Objects.AddExtrusion(ex, at)
+    ly = _layer(model, "정렬 핀", (17, 17, 17, 255), jl)
+    for p in (1, 2, 3):
+        for q in info[p]["pins"]:
+            z = info[p]["sheets"][q["k0"] - 1]["z0"] + 0.5          # 핀은 구멍 깊이보다 1mm 짧다 (위아래 0.5씩)
+            at = r3.ObjectAttributes(); at.LayerIndex = ly.Index; at.Name = f"{tag}-{LZ.MEMBER_CODE[p]}-{q['name']}"
+            model.Objects.AddExtrusion(extrude(disc(q["x"], q["y"], P.pin), z, z + q["len"], (dx, 0, 0)), at)
 
 
 def main():
@@ -259,7 +270,7 @@ def main():
                    + "".join(f" · {q['부재']} 걸림 {q['걸림 전'] * s:.1f}→{q['걸림 후'] * s:.1f}mm 보강" for q in fixes))
             order_sheet(f"{ko} 노드 — 레이저 적층 조립 순서도 ({scale_tag(s)})", sub, node, sn, r1["assembly"], info, P, tag,
                         os.path.join(d, "조립순서도.png"))
-            add_3dm(model, root, parts, f"{scale_tag(s)} {ko}", dx3, P)
+            add_3dm(model, root, parts, info, f"{scale_tag(s)} {ko}", tag, dx3, P)
             dx3 += 400 * s + 150
             key = f"{scale_tag(s)} {ko}"
             report["노드"][key] = {
