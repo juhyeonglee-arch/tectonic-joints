@@ -75,7 +75,8 @@ def test_적층확인_3dm(m3):
         _, node, layer = f.Layers[o.Attributes.LayerIndex].FullPath.split("::")
         g = o.Geometry
         assert g.IsValid and g.IsSolid, o.Attributes.Name
-        rings = [[(p.X, p.Y) for p in g.Profile3d(i, 0).TryGetPolyline()[1]] for i in range(g.ProfileCount)]
+        lines = [g.Profile3d(i, 0) for i in range(g.ProfileCount)]
+        rings = [[(c.Point(k).X, c.Point(k).Y) for k in range(c.PointCount)] for c in lines]
         item = (o.Attributes.Name, *sorted((g.PathStart.Z, g.PathEnd.Z)), Polygon(rings[0], rings[1:]))
         (pins if layer == "정렬 핀" else sheets).setdefault(node, []).append(item)
     assert set(pins) == set(sheets) and len(sheets) == 4
