@@ -50,15 +50,16 @@ def layer_plans(ax, j):
     sp = j.meta["spec"]
     c = sp.cell
     cx, cy = j.meta["xc"] * c, sp.wA
-    R = max(sp.wA, sp.wB) * 1.05
+    tongue = [gB.intersection(gA.envelope).bounds for _, _, gA, gB in sl if gB.intersects(gA.envelope)]
+    R = max([sp.wA * 1.05, sp.wB * 1.05] + [abs(x - cx) + 10 for b in tongue for x in (b[0], b[2])])   # 장부 끝이 잘리지 않게
     n = len(sl)
-    cols = min(n, 3)
-    rows = (n + cols - 1) // cols
+    cols = 2 if n <= 4 else 3
+    rows = max(2, (n + cols - 1) // cols)
     w = 1.0 / cols
     h = 1.0 / rows
     for k, (z0, z1, gA, gB) in enumerate(sl):
         r_, c_ = divmod(k, cols)
-        sub = ax.inset_axes([c_ * w + 0.01, 1 - (r_ + 1) * h + 0.04, w - 0.02, h - 0.08])
+        sub = ax.inset_axes([c_ * w + 0.01, 1 - (r_ + 1) * h + 0.03, w - 0.02, h - 0.09])
         for g, col in ((gA, "#d9d9d9"), (gB, "#4d85e6")):
             for poly in geom._polys(g):
                 verts = [np.asarray(poly.exterior.coords)] + [np.asarray(i.coords) for i in poly.interiors]
@@ -70,7 +71,7 @@ def layer_plans(ax, j):
                 sub.add_patch(PathPatch(Path(np.concatenate(verts), codes), fc=col, ec="#111", lw=0.6))
         sub.set_xlim(cx - R, cx + R)
         sub.set_ylim(cy - sp.wA - 15, cy + R * 0.9)
-        sub.set_aspect("equal")
+        sub.set_aspect("equal", anchor="N")
         sub.set_xticks([]); sub.set_yticks([])
         for sp_ in sub.spines.values():
             sp_.set_color("#bbb")
@@ -87,7 +88,7 @@ def sheet(case, spec, picks, trad, path):
     cols = 2
     rows = (len(items) + cols - 1) // cols
     fig = plt.figure(figsize=(cols * 9.0, rows * 5.6), dpi=125, facecolor="white")
-    gs = fig.add_gridspec(rows, cols * 2, width_ratios=[1.15, 1] * cols, hspace=0.42, wspace=0.02)
+    gs = fig.add_gridspec(rows, cols * 2, width_ratios=[1.15, 1] * cols, hspace=0.38, wspace=0.02, top=0.9)
     for i, (title, gen, r) in enumerate(items):
         j = G.build(spec, gen)
         rr, cc = divmod(i, cols)
@@ -96,18 +97,19 @@ def sheet(case, spec, picks, trad, path):
         az, el = view_for(esc[0] if esc else "")
         ax.imshow(raster(solid_quads(j, r), azim=az, elev=el, size=700))
         ax.set_axis_off()
+        ax.set_title("빠지는 방향으로 띄운 모습", fontsize=10, color="#1f4fb4")
         ax2 = fig.add_subplot(gs[rr, cc * 2 + 1])
         ax2.set_axis_off()
         ax2.set_title("층별 평면 (위→아래, 레이저 판 모양)", fontsize=10, color="#1f4fb4")
         layer_plans(ax2, j)
         lin, near = G.lineage(gen)
-        ax.set_title(f"{title}   점수 {r['score']:.0f}", fontsize=14, color="#111", loc="left", pad=22)
-        ax.text(0.0, 1.03, f"{r['lock']}  ·  잠김 {r['score_lock']:.0f} + 강도 {r['score_strength']:.0f}  ·  A 단면 {r['A_left'] * 100:.0f}% (휨 {r['A_bend_left'] * 100:.0f}%) 남음  ·  주먹장 벌어짐 {r['flare_mm']:.0f}mm",
+        ax.text(0.0, 1.155, f"{title}   점수 {r['score']:.0f}", transform=ax.transAxes, fontsize=14, color="#111")
+        ax.text(0.0, 1.095, f"{r['lock']}  ·  잠김 {r['score_lock']:.0f} + 강도 {r['score_strength']:.0f}  ·  A 단면 {r['A_left'] * 100:.0f}% (휨 {r['A_bend_left'] * 100:.0f}%) 남음  ·  주먹장 벌어짐 {r['flare_mm']:.0f}mm",
                 transform=ax.transAxes, ha="left", fontsize=10, color="#1f4fb4")
         ax.text(0.0, -0.02, "\n".join(textwrap.wrap(lin, 70)), transform=ax.transAxes,
                 ha="left", va="top", fontsize=9.5, color="#444")
-    fig.suptitle(f"새 결구 후보 — {spec.label()}    회색 = A(고정)  파랑 = B(빠지는 방향으로 띄움)",
-                 fontsize=16, color="#111", y=0.995)
+    fig.suptitle(f"새 결구 후보 — {spec.label()}    회색 = A(고정)  파랑 = B(끼우는 부재)",
+                 fontsize=16, color="#111", y=0.975)
     fig.savefig(path, facecolor="white", bbox_inches="tight")
     plt.close(fig)
 
