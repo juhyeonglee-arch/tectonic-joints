@@ -6,6 +6,7 @@ import ezdxf
 import pytest
 import rhino3dm
 from ezdxf import bbox
+from shapely.geometry import Polygon
 
 from conftest import EXAMPLES, run
 
@@ -66,9 +67,30 @@ def test_판목록과_그림(m3):
 
 
 def test_적층확인_3dm(m3):
-    d, _, _, _ = m3
+    """저장한 파일을 다시 읽어: 판마다 구멍 수가 판목록과 같고, 핀이 자기 부재의 판에 부딪히지 않고 구멍을 지난다."""
+    d, _, _, env = m3
     f = rhino3dm.File3dm.Read(str(d / "적층확인.3dm"))
-    assert f is not None and len(f.Objects) > 0
+    sheets, pins = {}, {}
+    for o in f.Objects:
+        _, node, layer = f.Layers[o.Attributes.LayerIndex].FullPath.split("::")
+        g = o.Geometry
+        assert g.IsValid and g.IsSolid, o.Attributes.Name
+        lines = [g.Profile3d(i, 0) for i in range(g.ProfileCount)]
+        rings = [[(c.Point(k).X, c.Point(k).Y) for k in range(c.PointCount)] for c in lines]
+        item = (o.Attributes.Name, *sorted((g.PathStart.Z, g.PathEnd.Z)), Polygon(rings[0], rings[1:]))
+        (pins if layer == "정렬 핀" else sheets).setdefault(node, []).append(item)
+    assert set(pins) == set(sheets) and len(sheets) == 4
+    for node, items in sheets.items():
+        scale, ko = node.split()
+        [sub] = d.glob(f"{scale}*/{ko}_*")
+        rows = csv.DictReader((sub / "판목록.csv").open(encoding="utf-8-sig"))
+        assert {n: len(g.interiors) for n, _, _, g in items} == {r["판번호"]: int(r["핀 구멍 수"]) for r in rows}
+        for name, z0, z1, pin in pins[node]:
+            member = name.rsplit("-", 1)[0]                                    # R-L-P1 → R-L
+            hit = [g for n, a, b, g in items if n.startswith(member) and a < z1 and b > z0 and g.convex_hull.intersects(pin)]
+            through = [g for g in hit if any(Polygon(h).contains(pin) for h in g.interiors)]
+            assert len(through) == round((z1 - z0 + 1) / float(env.get("M3_T", 3.0))), name
+            assert all(g.intersection(pin).area < 1e-6 for g in hit), name
 
 
 # 판 두께에 맞춰 층 경계를 옮겨도 빠지는 방향(= 잠김)이 바뀌면 안 된다.
