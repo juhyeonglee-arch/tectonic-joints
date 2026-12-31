@@ -154,7 +154,9 @@ def evaluate(j, min_mm=25.0, min_grain_mm=40.0):
     mg = max(1, int(round(min_grain_mm / c)))
     zc = max(1, int(round(20.0 / c)))
     tA, sA = check.thin_and_grain(g, A, j.axis_a, mc, mg, zc)
-    tB, sB = check.thin_and_grain(g, B, j.axis_b, mc, mg, zc)
+    # B는 기울어질 수 있으므로 x·y 중 가까운 축이 아니라 실제 B축을 결로 본다
+    tB, sB = check.thin_and_grain_along(g, B, [(z0, z1, gB) for z0, z1, _, gB in geom.slabs(j)],
+                                        j.meta["bout"], c, min_mm, min_grain_mm)
     left = a_section_left(j)
     bend = check.bending_left(g == A, 0, c)          # A 휨 단면계수 남은 비율
     contact = contact_faces(j) * c * c / 100.0        # cm²

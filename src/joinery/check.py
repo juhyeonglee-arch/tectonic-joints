@@ -75,6 +75,57 @@ def thin_and_grain(g, label, grain_axis, min_cells=3, min_grain=4, zone_cells=4)
     return thin / n, short / n
 
 
+def chords(poly, points, axis):
+    """평면 다각형 속 점마다, axis 방향으로 살이 끊기지 않고 이어지는 길이(mm). 밖의 점은 0.
+
+    격자 칸을 세는 run_lengths 와 달리 x·y 축에서 기울어진 결도 그대로 잰다.
+    """
+    a = np.asarray(axis[:2], float)
+    a = a / np.linalg.norm(a)
+    turn = np.array([a, [-a[1], a[0]]])                    # 행: 결 방향, 결에 직각
+    pts = np.asarray(points, float) @ turn.T
+    rings = [r for p in getattr(poly, "geoms", [poly]) if not p.is_empty for r in (p.exterior, *p.interiors)]
+    if not rings or not len(pts):
+        return np.zeros(len(pts))
+    xy = [np.asarray(r.coords)[:, :2] @ turn.T for r in rings]
+    p, q = np.concatenate([c[:-1] for c in xy]), np.concatenate([c[1:] for c in xy])
+    y = pts[:, 1:2]
+    cross = (p[:, 1] > y) != (q[:, 1] > y)                 # 점을 지나는 결 선과 만나는 변
+    with np.errstate(divide="ignore", invalid="ignore"):
+        d = p[:, 0] + (y - p[:, 1]) * (q[:, 0] - p[:, 0]) / (q[:, 1] - p[:, 1]) - pts[:, :1]
+    ahead, behind = cross & (d > 0), cross & (d <= 0)
+    length = np.where(ahead, d, np.inf).min(1) - np.where(behind, d, -np.inf).max(1)
+    return np.where(ahead.sum(1) % 2 == 1, length, 0.0)
+
+
+def thin_and_grain_along(g, label, slabs, axis, cell_mm, min_mm, min_grain_mm, zone_mm=20.0):
+    """thin_and_grain 과 같은 비율을, 결이 평면 안에서 기울어진 부재에 대해 층 다각형으로 잰다.
+
+    slabs = [(z0, z1, 그 부재의 다각형)]. 두께는 결 방향·결에 직각·수직 세 방향으로 본다.
+    """
+    mask = g == label
+    other = (g != label) & (g != 0)
+    zone = ndimage.binary_dilation(other, iterations=max(1, int(round(zone_mm / cell_mm)))) & mask
+    n = max(1, int(zone.sum()))
+    up = run_lengths(mask, 2) * cell_mm
+    thin = short = 0
+    for z0, z1, poly in slabs:
+        k0, k1 = int(round(z0 / cell_mm)), int(round(z1 / cell_mm))
+        i, j, k = np.nonzero(zone[:, :, k0:k1])
+        if not len(i):
+            continue
+        cells, back = np.unique(np.column_stack([i, j]), axis=0, return_inverse=True)
+        back = back.ravel()
+        pts = (cells + 0.5) * cell_mm
+        along = chords(poly, pts, axis)[back]
+        across = chords(poly, pts, (-axis[1], axis[0]))[back]
+        inside = along > 0                                 # 빗변에서 격자 칸이 다각형 밖으로 나온 것은 뺀다
+        thick = np.minimum(np.minimum(along, across), up[i, j, k + k0])
+        thin += int((inside & (thick < min_mm - 1e-6)).sum())
+        short += int((inside & (along < min_grain_mm - 1e-6)).sum())
+    return thin / n, short / n
+
+
 def evaluate(j, min_mm=25.0, min_grain_mm=40.0):
     g = j.grid
     c = j.cell_mm
