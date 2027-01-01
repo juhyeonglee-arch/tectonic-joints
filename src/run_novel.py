@@ -20,7 +20,7 @@ from matplotlib.path import Path  # noqa: E402
 from shapely.geometry import box as sbox  # noqa: E402
 import rhino3dm as r3  # noqa: E402
 
-from joinery import novel as NV, node3 as N3, pathlock as PL, laser as LZ, geom, render  # noqa: E402,F401
+from joinery import novel as NV, node3 as N3, pathlock as PL, laser as LZ, geom, render, rock  # noqa: E402,F401
 from joinery.raster import render as raster  # noqa: E402
 from joinery.export3dm import _layer, extrude  # noqa: E402
 
@@ -152,6 +152,7 @@ def lock_lines(node, r):
             s += " · 축 당김(" + pull + ") " + ("걸림" if pull not in st else "빠짐")
         lines.append(s)
     lines.append("열쇠 부재: " + (", ".join(NV.NAMES[k] for k in a["keys"]) or "없음"))
+    lines.append(rock.text(rock.node_report(node, NV.NAMES)))
     if not r["old_assembly_ok"] and a["ok"]:
         lines.append("곧게만 빼는 기존 검사로는 '조립 불가' → 꺾어 끼우는 경로 검사로 처음 조립됨")
     return lines

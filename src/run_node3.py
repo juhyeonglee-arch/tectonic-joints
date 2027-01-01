@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import rhino3dm as r3  # noqa: E402
-from joinery import node3 as N, assembly as AS, render, geom  # noqa: E402
+from joinery import node3 as N, assembly as AS, render, geom, rock  # noqa: E402
 from joinery.raster import render as raster  # noqa: E402
 from joinery.export3dm import _layer, extrude  # noqa: E402
 
@@ -81,7 +81,7 @@ def sheet(rows, path):
         a1.text(0.0, 1.175, title, transform=a1.transAxes, fontsize=14, color="#111")
         a1.text(0.0, 1.09, f"구조 {r['structure']:.0f} (잠김 {r['structure_lock']:.0f} + 강도 {r['structure_strength']:.0f}) · 표현 {r['expression']:.0f} · 보이는 경계 {r['exposure']:.1f}"
                 f" · 다리 단면 {r['leg_left'] * 100:.0f}% 남음 · 장선 뿌리 전단 여유 {r['root_ratio']:.2f}", transform=a1.transAxes, fontsize=10, color="#1f4fb4", va="bottom")
-        txt = N.describe(gen) + "\n" + AS.assembly_text(r["assembly"], N.NAMES).replace("\n", "  ")
+        txt = N.describe(gen) + "\n" + AS.assembly_text(r["assembly"], N.NAMES).replace("\n", "  ") + "\n" + rock.text(rock.node_report(node, N.NAMES))
         a1.text(0.0, -0.04, "\n".join(sum((textwrap.wrap(t, 110) for t in txt.split("\n")), [])),
                 transform=a1.transAxes, ha="left", va="top", fontsize=9, color="#444")
     fig.suptitle(f"세 부재 모서리 — {SPEC.label()}   회색 = 다리  파랑 = 장선 X  남색 = 장선 Y",
@@ -135,6 +135,7 @@ for tgt in ("reveal", "hide"):
                      "다리단면_남은비율": round(r["leg_left"], 2), "받침_여유": round(r["bearing_ratio"], 2),
                      "장선뿌리_전단여유": round(r["root_ratio"], 2), "표현": r["expression"],
                      "보이는경계": r["exposure"], "조립": AS.assembly_text(r["assembly"], N.NAMES),
+                     "못 버티는 하중(마찰 없이)": rock.node_report(N.build(SPEC, g), N.NAMES),
                      "설명": N.describe(g), "유전자": g} for t, g, r, _ in rows]
     sheet(rows, os.path.join(OUT, f"세부재모서리_{TARGET_KO[tgt]}.png"))
 # 비교 기준: 기존 꼴

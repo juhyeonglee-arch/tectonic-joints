@@ -65,13 +65,15 @@ def clover_knot(post=50, gap=30, ah=90, proj=50, ext=130, key=30, below=60):
 
 
 # ====================================================================== T2
-def split_clamp(L=90, leaf=30, t=30, ah=90, pt=20, proj=50, ext=130, below=60, over=40, pin=15):
+def split_clamp(L=90, leaf=30, t=30, ah=90, pt=20, proj=50, ext=130, below=60, over=40, pin=15, head=10):
     """쪼갠 기둥 + 겹장선 + 빗장 (레퍼런스 06 · 07 · 03).
 
     다리를 두 쪽(잎)으로 쪼개 그 틈으로 장선 X 를 관통시켜 양쪽으로 내민다.
     장선 Y 는 얇은 판 두 장(겹장선)으로 나눠 다리 바깥 두 면을 끼고 지나가며,
     장선 X 의 내민 부분과 반턱으로 엇갈린다. 마지막으로 네모 빗장 하나를 −x 쪽에서
     겹장선 두 장과 다리 틈을 꿰어 밀어 넣으면, 빗장이 X 를 누르고 겹장선을 붙잡는다.
+    X 의 −x 끝은 양옆으로 head 만큼 넓어 다리 −x 면에 걸린다. 이것이 없으면 X 를 +x 로 당길 때
+    뒤판(Y2)이 빗장에서 미끄러지며 X 와 함께 빠진다 (rock.py 로 찾음).
     쪼갠 틈, 두 겹 판, 판 밖으로 나온 빗장 머리가 모두 겉에서 읽힌다.
     """
     sp = Spec(leg=L, aw=t, ah=ah, ext=ext, below=below, cell=5.0)
@@ -89,9 +91,10 @@ def split_clamp(L=90, leaf=30, t=30, ah=90, pt=20, proj=50, ext=130, below=60, o
     X.minus(zin, top, R(0, g0, L, g1))            # 다리 속에서는 낮게 (위에 빗장)
     X.minus(half, top, R(xa, g0, 0, g1))          # 겹장선과 반턱 (위에서)
     X.minus(half, top, R(L, g0, xb, g1))
-    for Yp, x0, x1 in ((Y1, xa, 0), (Y2, L, xb)):
+    X.plus(zb, half, R(xa, g0 - head, 0, g1 + head))      # 넓은 끝: 다리 −x 면에 걸림
+    for Yp, x0, x1, e in ((Y1, xa, 0, head), (Y2, L, xb, 0)):
         Yp.plus(zb, top, R(x0, -proj, x1, L + ext))
-        Yp.minus(zb, half, R(x0, g0, x1, g1))     # 반턱 (아래에서)
+        Yp.minus(zb, half, R(x0, g0 - e, x1, g1 + e))     # 반턱 (아래에서)
         Yp.minus(zp[0], zp[1], R(x0, g0 + 7.5, x1, g1 - 7.5))  # 빗장 구멍
     B.plus(zp[0], zp[1], R(xa - 15, g0 + 7.5, xb, g1 - 7.5))     # 끝은 뒤판 바깥면과 같은 면
     B.plus(zp[0] - 5, zp[1] + 5, R(xa - 15, g0 + 2.5, xa, g1 - 2.5))   # 빗장 머리 (구멍보다 크다)
