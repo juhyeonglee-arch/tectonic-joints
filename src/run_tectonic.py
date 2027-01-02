@@ -13,7 +13,7 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from joinery import tectonic as T, novel as NV, pathlock as PL, tectonic_draw as D  # noqa: E402
+from joinery import tectonic as T, novel as NV, pathlock as PL, rock, tectonic_draw as D  # noqa: E402
 import run_novel as RN  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "tectonic_out"
@@ -71,7 +71,8 @@ def sheet(tag, node, r, path):
     txt = [("잠김 %.0f / 60" % r["score_lock"],
             ["조립: " + " → ".join(s.split(". ", 1)[1] for s in PL.assembly_steps(r["assembly"], T.NAMES)),
              "열쇠: " + ", ".join(T.NAMES[k] for k in r["assembly"]["keys"]) + " 하나만 빠지고, 장선은 꺾어도 못 뺀다",
-             "축 당김(+x, +y): " + ("둘 다 걸림" if all(node["pull_axes"][p] not in r["straight"][p] for p in (2, 3)) else "일부 빠짐")]),
+             "축 당김(+x, +y): " + ("둘 다 걸림" if all(node["pull_axes"][p] not in r["straight"][p] for p in (2, 3)) else "일부 빠짐"),
+             rock.text(rock.node_report(node, T.NAMES))]),
            ("강도 %.0f / 40" % r["score_strength"],
             [f"다리 노드 단면 면적 {r['leg_area'] * 100:.0f}% · 휨W {r['leg_bend'] * 100:.0f}% 남음",
              f"장선 뿌리 전단 여유 {r['root_ratio']:.2f} · 받침 여유 {r['bearing_ratio']:.2f} (가정 5kN, 대리 판정)"]),
@@ -125,6 +126,7 @@ def main():
         summary["후보"][f"{tag}. {name}"] = {
             "레퍼런스": node["refs"], "생각": node["idea"], "표현 축": node["axes"],
             "조립 순서": PL.assembly_steps(r["assembly"], T.NAMES),
+            "못 버티는 하중(마찰 없이)": rock.node_report(node, T.NAMES),
             "점수": {"잠김": r["score_lock"], "강도": r["score_strength"], "표현": r["expression"], "보이는 경계": r["exposure"]},
             "다리 면적·휨W": [round(r["leg_area"], 2), round(r["leg_bend"], 2)],
             "뿌리 전단 여유": round(r["root_ratio"], 2), "받침 여유": round(r["bearing_ratio"], 2)}
