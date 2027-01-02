@@ -53,7 +53,7 @@ class Part:
         g = unary_union(a) if a else Polygon()
         if s and not g.is_empty:
             g = g.difference(unary_union(s))
-        return g.buffer(0)
+        return g.buffer(0).simplify(1e-6)                 # 한 직선 위의 군더더기 꼭짓점(그림에 헛선)을 없앤다
 
 
 def to_slabs(parts, spec, name, size, extra=None):
